@@ -1,0 +1,375 @@
+import { Excalidraw, MainMenu, Sidebar } from "@excalidraw/excalidraw";
+import type {
+  AppState,
+  ExcalidrawInitialDataState,
+} from "@excalidraw/excalidraw/types";
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useCallback, useEffect, useRef, useState } from "react";
+import "@excalidraw/excalidraw/index.css";
+import "./App.css";
+import { Autosaver, type SaveStatus } from "./autosave";
+import {
+  DRAFT_EXTENSION,
+  displayName,
+  newDraftName,
+  storage,
+  type DraftMeta,
+} from "./storage";
+
+const SIDEBAR_NAME = "drafts";
+
+/** 跨草稿保留的界面偏好（不写进草稿文件） */
+interface Prefs {
+  theme: AppState["theme"];
+  sidebarOpen: boolean;
+  sidebarDocked: boolean;
+}
+const PREFS_KEY = "research-draft:prefs";
+const DEFAULT_PREFS: Prefs = { theme: "light", sidebarOpen: true, sidebarDocked: true };
+
+function loadPrefs(): Prefs {
+  try {
+    return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}") };
+  } catch {
+    return DEFAULT_PREFS;
+  }
+}
+
+/** 一次打开的草稿。每个会话对应一次 Excalidraw 挂载和一个 Autosaver */
+interface Session {
+  id: number;
+  name: string;
+  initialData: ExcalidrawInitialDataState;
+  saver: Autosaver;
+}
+
+function parseDraft(raw: string): ExcalidrawInitialDataState {
+  const data = JSON.parse(raw);
+  if (data?.type !== "excalidraw" || !Array.isArray(data.elements)) {
+    throw new Error("不是有效的 Excalidraw 文件");
+  }
+  return data;
+}
+
+function formatTime(ms: number): string {
+  const d = new Date(ms);
+  const now = new Date();
+  const time = d.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+  if (d.toDateString() === now.toDateString()) return time;
+  const sameYear = d.getFullYear() === now.getFullYear();
+  return `${sameYear ? "" : `${d.getFullYear()}年`}${d.getMonth() + 1}月${d.getDate()}日 ${time}`;
+}
+
+function StatusBadge({ status, onRetry }: { status: SaveStatus; onRetry: () => void }) {
+  switch (status.state) {
+    case "saved":
+      return (
+        <span className="rd-status">
+          {status.at ? `已保存 ${formatTime(status.at)}` : "已保存"}
+        </span>
+      );
+    case "dirty":
+      return <span className="rd-status rd-status--dirty">未保存</span>;
+    case "saving":
+      return <span className="rd-status">保存中…</span>;
+    case "error":
+      return (
+        <button className="rd-status rd-status--error" title={status.message} onClick={onRetry}>
+          保存失败，点击重试
+        </button>
+      );
+  }
+}
+
+export default function App() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [drafts, setDrafts] = useState<DraftMeta[]>([]);
+  const [status, setStatus] = useState<SaveStatus>({ state: "saved", at: null });
+  const [location, setLocation] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [docked, setDocked] = useState(() => loadPrefs().sidebarDocked);
+
+  const prefsRef = useRef<Prefs>(loadPrefs());
+  const sessionRef = useRef<Session | null>(null);
+  const draftsRef = useRef<DraftMeta[]>([]);
+  const nextSessionId = useRef(0);
+  draftsRef.current = drafts;
+
+  const savePrefs = useCallback((patch: Partial<Prefs>) => {
+    const next = { ...prefsRef.current, ...patch };
+    const changed = (Object.keys(patch) as (keyof Prefs)[]).some(
+      (k) => prefsRef.current[k] !== next[k],
+    );
+    if (!changed) return;
+    prefsRef.current = next;
+    localStorage.setItem(PREFS_KEY, JSON.stringify(next));
+  }, []);
+
+  const refreshDrafts = useCallback(async () => {
+    try {
+      setDrafts(await storage.list());
+    } catch (error) {
+      setNotice(`读取草稿列表失败：${error}`);
+    }
+  }, []);
+
+  /** 保存当前草稿。失败时提示并返回 false，调用方不应切走 */
+  const flushCurrent = useCallback(async () => {
+    const ok = (await sessionRef.current?.saver.flush()) ?? true;
+    if (!ok) setNotice("当前草稿保存失败，请先处理（悬停右上角状态可看原因）");
+    return ok;
+  }, []);
+
+  const startSession = useCallback(
+    (name: string, data: ExcalidrawInitialDataState | null) => {
+      const prefs = prefsRef.current;
+      const initialData: ExcalidrawInitialDataState = {
+        ...data,
+        appState: {
+          ...data?.appState,
+          theme: prefs.theme,
+          openSidebar: prefs.sidebarOpen ? { name: SIDEBAR_NAME } : null,
+        },
+        scrollToContent: !!data,
+      };
+      sessionRef.current?.saver.dispose();
+      const saver = new Autosaver(name, storage, setStatus, refreshDrafts);
+      const next = { id: ++nextSessionId.current, name, initialData, saver };
+      sessionRef.current = next;
+      setStatus({ state: "saved", at: null });
+      setSession(next);
+    },
+    [refreshDrafts],
+  );
+
+  const openDraft = useCallback(
+    async (name: string) => {
+      if (name === sessionRef.current?.name) return true;
+      try {
+        const data = parseDraft(await storage.read(name));
+        if (!(await flushCurrent())) return false;
+        startSession(name, data);
+        return true;
+      } catch (error) {
+        setNotice(`无法打开「${displayName(name)}」：${error}`);
+        return false;
+      }
+    },
+    [flushCurrent, startSession],
+  );
+
+  /** 新草稿在第一次有内容时才会创建文件 */
+  const createDraft = useCallback(async () => {
+    if (!(await flushCurrent())) return;
+    startSession(newDraftName(draftsRef.current.map((d) => d.name)), null);
+  }, [flushCurrent, startSession]);
+
+  /** 拖进来的 .excalidraw 文件导入为新草稿，而不是覆盖当前草稿 */
+  const importFile = useCallback(
+    async (file: File) => {
+      try {
+        const raw = await file.text();
+        parseDraft(raw);
+        const list = await storage.list();
+        const name = newDraftName(list.map((d) => d.name), displayName(file.name));
+        await storage.write(name, raw);
+        await refreshDrafts();
+        await openDraft(name);
+      } catch (error) {
+        setNotice(`导入「${file.name}」失败：${error}`);
+      }
+    },
+    [openDraft, refreshDrafts],
+  );
+
+  // 启动：打开最近修改的草稿，没有就新建一个
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      let list: DraftMeta[] = [];
+      try {
+        const [dir, found] = await Promise.all([storage.location(), storage.list()]);
+        list = found;
+        if (cancelled) return;
+        setLocation(dir);
+        setDrafts(list);
+      } catch (error) {
+        setNotice(`读取草稿目录失败：${error}`);
+      }
+      if (cancelled) return;
+      if (!(list.length && (await openDraft(list[0].name)))) {
+        startSession(newDraftName(list.map((d) => d.name)), null);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [openDraft, startSession]);
+
+  // 快捷键、失焦、关窗、退出时保存
+  useEffect(() => {
+    const flush = () => void sessionRef.current?.saver.flush();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+      const key = event.key.toLowerCase();
+      if (key !== "s" && key !== "n") return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (key === "s") flush();
+      else void createDraft();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("blur", flush);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    const unlisteners: Promise<() => void>[] = [];
+    if (isTauri()) {
+      let closeAnyway = false;
+      unlisteners.push(
+        getCurrentWindow().onCloseRequested(async (event) => {
+          const ok = (await sessionRef.current?.saver.flush()) ?? true;
+          if (!ok && !closeAnyway) {
+            closeAnyway = true;
+            event.preventDefault();
+            setNotice("保存失败，窗口没有关闭。再关闭一次将放弃未保存的更改。");
+          }
+        }),
+        // Cmd+Q：Rust 端先发这个事件，等我们保存完再退出（见 src-tauri/src/lib.rs）
+        listen("flush-before-quit", async () => {
+          await sessionRef.current?.saver.flush();
+          await invoke("quit_app");
+        }),
+      );
+    }
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("blur", flush);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      unlisteners.forEach((p) => void p.then((unlisten) => unlisten()));
+    };
+  }, [createDraft]);
+
+  const revealInFinder = useCallback(async () => {
+    const current = sessionRef.current?.name;
+    const exists = draftsRef.current.some((d) => d.name === current);
+    try {
+      await storage.reveal(exists ? current : undefined);
+    } catch (error) {
+      setNotice(`无法打开 Finder：${error}`);
+    }
+  }, []);
+
+  const onDropCapture = (event: React.DragEvent) => {
+    const file = Array.from(event.dataTransfer.files).find((f) =>
+      f.name.toLowerCase().endsWith(DRAFT_EXTENSION),
+    );
+    if (!file) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void importFile(file);
+  };
+
+  return (
+    <div className="rd-app" onDropCapture={onDropCapture}>
+      {notice && (
+        <div className="rd-notice" role="alert">
+          <span>{notice}</span>
+          <button onClick={() => setNotice(null)} aria-label="关闭提示">
+            ×
+          </button>
+        </div>
+      )}
+      {session && (
+        <Excalidraw
+          key={session.id}
+          initialData={session.initialData}
+          excalidrawAPI={(api) => session.saver.attach(api)}
+          onChange={(elements, appState, files) => {
+            session.saver.handleChange(elements, appState, files);
+            savePrefs({
+              theme: appState.theme,
+              sidebarOpen: appState.openSidebar?.name === SIDEBAR_NAME,
+            });
+          }}
+          langCode="zh-CN"
+          name={displayName(session.name)}
+          UIOptions={{
+            canvasActions: { loadScene: false, saveToActiveFile: false, export: false },
+          }}
+          renderTopRightUI={() => (
+            <div className="rd-topright">
+              <StatusBadge status={status} onRetry={() => void session.saver.flush()} />
+              <Sidebar.Trigger name={SIDEBAR_NAME} title="草稿列表">
+                草稿
+              </Sidebar.Trigger>
+            </div>
+          )}
+        >
+          <MainMenu>
+            <MainMenu.Item onSelect={() => void createDraft()} shortcut="⌘N">
+              新建草稿
+            </MainMenu.Item>
+            <MainMenu.Item onSelect={() => void session.saver.flush()} shortcut="⌘S">
+              立即保存
+            </MainMenu.Item>
+            <MainMenu.Item onSelect={() => void revealInFinder()}>在 Finder 中显示</MainMenu.Item>
+            <MainMenu.Separator />
+            <MainMenu.DefaultItems.SaveAsImage />
+            <MainMenu.DefaultItems.SearchMenu />
+            <MainMenu.DefaultItems.Help />
+            <MainMenu.DefaultItems.ClearCanvas />
+            <MainMenu.Separator />
+            <MainMenu.DefaultItems.ToggleTheme />
+            <MainMenu.DefaultItems.ChangeCanvasBackground />
+          </MainMenu>
+          <Sidebar
+            name={SIDEBAR_NAME}
+            docked={docked}
+            onDock={(value) => {
+              setDocked(value);
+              savePrefs({ sidebarDocked: value });
+            }}
+          >
+            <Sidebar.Header>
+              <div className="rd-sidebar-header">
+                <span>草稿</span>
+                <button className="rd-new" onClick={() => void createDraft()} title="新建草稿 (⌘N)">
+                  + 新建
+                </button>
+              </div>
+            </Sidebar.Header>
+            <ul className="rd-drafts">
+              {!drafts.some((d) => d.name === session.name) && (
+                <li>
+                  <button className="rd-draft rd-draft--active" disabled>
+                    <span className="rd-draft__name">{displayName(session.name)}</span>
+                    <span className="rd-draft__meta">新草稿，开始画就会自动保存</span>
+                  </button>
+                </li>
+              )}
+              {drafts.map((d) => (
+                <li key={d.name}>
+                  <button
+                    className={`rd-draft${d.name === session.name ? " rd-draft--active" : ""}`}
+                    onClick={() => void openDraft(d.name)}
+                  >
+                    <span className="rd-draft__name">{displayName(d.name)}</span>
+                    <span className="rd-draft__meta">{formatTime(d.modified)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button className="rd-location" onClick={() => void revealInFinder()} title="在 Finder 中显示">
+              {location}
+            </button>
+          </Sidebar>
+        </Excalidraw>
+      )}
+    </div>
+  );
+}
