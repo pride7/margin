@@ -18,7 +18,7 @@ xattr -dr com.apple.quarantine /Applications/Margin.app
 
 ### Windows
 
-自己打包（见下方「运行」），装 `Margin_<版本>_x64-setup.exe`（装到当前用户，不需要管理员权限）或 `Margin_<版本>_x64_en-US.msi` 都可以。需要 WebView2 运行时，Windows 10/11 一般自带。
+从 [Releases](https://github.com/pride7/margin/releases) 下载 `Margin_<版本>_x64-setup.exe`（装到当前用户，不需要管理员权限）或 `Margin_<版本>_x64_en-US.msi`，装一个就行（Windows 版从 v0.2.0 起提供）。需要 WebView2 运行时，Windows 10/11 一般自带。
 
 安装包没有代码签名，第一次运行时 SmartScreen 会拦下：点「更多信息 → 仍要运行」。
 
