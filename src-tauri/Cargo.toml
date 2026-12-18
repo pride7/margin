@@ -1,6 +1,6 @@
 [package]
 name = "research-draft"
-version = "0.1.0"
+version = "0.2.0"
 description = "Margin：基于 Excalidraw 的科研草稿本"
 authors = ["pride7"]
 license = "MIT"
