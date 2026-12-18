@@ -87,3 +87,7 @@ Rust 单元测试：`cd src-tauri && cargo test`。
 ## 图标
 
 源文件是 `src-tauri/icons/icon.svg`。修改后导出 1024×1024 的 PNG，再运行 `npm run tauri icon <PNG 路径>` 生成各尺寸（生成的 `android/`、`ios/` 目录用不到，可删）。
+
+## 许可证
+
+[MIT](LICENSE)。依赖的 Excalidraw 同为 MIT 许可，MathJax 为 Apache-2.0 许可。

@@ -2,7 +2,8 @@
 name = "research-draft"
 version = "0.1.0"
 description = "Margin：基于 Excalidraw 的科研草稿本"
-authors = ["you"]
+authors = ["pride7"]
+license = "MIT"
 edition = "2024"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
