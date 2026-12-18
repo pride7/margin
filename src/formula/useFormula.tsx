@@ -1,6 +1,7 @@
 import type { OrderedExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isWritable } from "../dom";
 import { FormulaEditor } from "./FormulaEditor";
 import {
   getSelectedFormula,
@@ -17,14 +18,6 @@ type EditorState = {
   color: string;
   theme: "light" | "dark";
 } & ({ mode: "insert"; center: { x: number; y: number } } | { mode: "edit"; elementId: string });
-
-function isWritable(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLInputElement ||
-    target instanceof HTMLTextAreaElement ||
-    (target instanceof HTMLElement && target.isContentEditable)
-  );
-}
 
 function focusCanvas() {
   document.querySelector<HTMLElement>(".excalidraw-container")?.focus();

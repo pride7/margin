@@ -1,6 +1,7 @@
 import { CaptureUpdateAction, viewportCoordsToSceneCoords } from "@excalidraw/excalidraw";
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isWritable } from "../dom";
 import { trackpadSource, type TouchFrame } from "./bridge";
 import { InkStroke } from "./inkStroke";
 import { OneEuroFilter2D } from "./oneEuro";
@@ -35,14 +36,6 @@ function blockTrusted(event: Event) {
   if (!event.isTrusted) return;
   event.stopImmediatePropagation();
   if (event.cancelable) event.preventDefault();
-}
-
-function isWritable(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLInputElement ||
-    target instanceof HTMLTextAreaElement ||
-    (target instanceof HTMLElement && target.isContentEditable)
-  );
 }
 
 /** 整个画布（手写模式会收起侧栏、隐藏工具栏，画布全部可用） */

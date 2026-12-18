@@ -1,4 +1,10 @@
-import { Excalidraw, MainMenu, Sidebar } from "@excalidraw/excalidraw";
+import {
+  CaptureUpdateAction,
+  Excalidraw,
+  MainMenu,
+  Sidebar,
+  newElementWith,
+} from "@excalidraw/excalidraw";
 import type {
   AppState,
   ExcalidrawImperativeAPI,
@@ -11,6 +17,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import "@excalidraw/excalidraw/index.css";
 import "./App.css";
 import { Autosaver, type SaveStatus } from "./autosave";
+import { isWritable } from "./dom";
 import { useFormula } from "./formula/useFormula";
 import { PenSettingsDialog } from "./trackpad/PenSettingsDialog";
 import { usePenMode } from "./trackpad/usePenMode";
@@ -93,6 +100,7 @@ export default function App() {
   const [status, setStatus] = useState<SaveStatus>({ state: "saved", at: null });
   const [location, setLocation] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const [docked, setDocked] = useState(() => loadPrefs().sidebarDocked);
 
   const prefsRef = useRef<Prefs>(loadPrefs());
@@ -233,6 +241,30 @@ export default function App() {
     };
   }, [openDraft, startSession]);
 
+  // 轻提示几秒后自动消失
+  useEffect(() => {
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 2500);
+    return () => clearTimeout(timer);
+  }, [toast]);
+
+  /**
+   * 一键清空：删除画布上所有元素，可用 ⌘Z 撤销。
+   * 不用 Excalidraw 自带的「重置画布」：它要确认，还会把当前颜色、粗细等样式重置成默认值。
+   */
+  const clearCanvas = useCallback(() => {
+    const api = apiRef.current;
+    if (!api) return;
+    const elements = api.getSceneElementsIncludingDeleted();
+    if (!elements.some((e) => !e.isDeleted)) return;
+    api.updateScene({
+      elements: elements.map((e) => (e.isDeleted ? e : newElementWith(e, { isDeleted: true }))),
+      appState: { selectedElementIds: {} },
+      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+    });
+    setToast("已清空画布 · ⌘Z 撤销");
+  }, []);
+
   // 快捷键、失焦、关窗、退出时保存
   useEffect(() => {
     const flush = () => void sessionRef.current?.saver.flush();
@@ -245,11 +277,14 @@ export default function App() {
       }
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
       const key = event.key.toLowerCase();
-      if (key !== "s" && key !== "n" && key !== ",") return;
+      // ⌘⌫ 在输入框里是「删除到行首」，不拦截
+      if (key === "backspace" && isWritable(event.target)) return;
+      if (key !== "s" && key !== "n" && key !== "," && key !== "backspace") return;
       event.preventDefault();
       event.stopPropagation();
       if (key === "s") flush();
       else if (key === ",") void openPenSettings();
+      else if (key === "backspace") clearCanvas();
       else void createDraft();
     };
     const onVisibilityChange = () => {
@@ -284,7 +319,7 @@ export default function App() {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       unlisteners.forEach((p) => void p.then((unlisten) => unlisten()));
     };
-  }, [createDraft, openPenSettings, formula.handleKeyDown, pen.handleKeyDown]);
+  }, [createDraft, openPenSettings, clearCanvas, formula.handleKeyDown, pen.handleKeyDown]);
 
   const revealInFinder = useCallback(async () => {
     const current = sessionRef.current?.name;
@@ -389,7 +424,9 @@ export default function App() {
             <MainMenu.DefaultItems.SaveAsImage />
             <MainMenu.DefaultItems.SearchMenu />
             <MainMenu.DefaultItems.Help />
-            <MainMenu.DefaultItems.ClearCanvas />
+            <MainMenu.Item onSelect={clearCanvas} shortcut="⌘⌫">
+              清空画布
+            </MainMenu.Item>
             <MainMenu.Separator />
             <MainMenu.DefaultItems.ToggleTheme />
             <MainMenu.DefaultItems.ChangeCanvasBackground />
@@ -436,6 +473,11 @@ export default function App() {
             </button>
           </Sidebar>
         </Excalidraw>
+      )}
+      {toast && (
+        <div className="rd-toast" role="status">
+          {toast}
+        </div>
       )}
       {pen.overlay}
       {formula.editorElement}
