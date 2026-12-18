@@ -1,10 +1,12 @@
 # Margin
 
-基于 [Excalidraw](https://github.com/excalidraw/excalidraw)（npm 包 `@excalidraw/excalidraw`）的科研草稿本，用 Tauri 打包成 macOS 桌面应用。
+基于 [Excalidraw](https://github.com/excalidraw/excalidraw)（npm 包 `@excalidraw/excalidraw`）的科研草稿本，用 Tauri 打包成 macOS / Windows 桌面应用。触控板手写只支持 macOS，其他功能两个平台一致。
 
 名字取自费马写在书页边上的那句话：「我有一个绝妙的证明，可惜页边太窄写不下。」
 
 ## 安装
+
+### macOS
 
 从 [Releases](https://github.com/pride7/margin/releases) 下载 `Margin_<版本>_aarch64.dmg`（Apple Silicon 的 Mac），打开后把 Margin 拖到「应用程序」。
 
@@ -14,6 +16,12 @@
 xattr -dr com.apple.quarantine /Applications/Margin.app
 ```
 
+### Windows
+
+自己打包（见下方「运行」），装 `Margin_<版本>_x64-setup.exe`（装到当前用户，不需要管理员权限）或 `Margin_<版本>_x64_en-US.msi` 都可以。需要 WebView2 运行时，Windows 10/11 一般自带。
+
+安装包没有代码签名，第一次运行时 SmartScreen 会拦下：点「更多信息 → 仍要运行」。
+
 ## 运行
 
 ```sh
@@ -21,14 +29,15 @@ npm install
 npm run tauri dev     # 开发模式，打开桌面窗口
 npm run tauri build -- --bundles app   # 打包成 .app，产物在 src-tauri/target/release/bundle/macos/
 scripts/build-dmg.sh                   # 打包并制作 dmg 安装包，产物在 src-tauri/target/release/bundle/dmg/
+npm run tauri build   # 在 Windows 上：打包成 .msi 和 -setup.exe，产物在 src-tauri/target/release/bundle/msi/ 和 nsis/
 npm run dev           # 只在浏览器里调试界面（草稿存在 localStorage，不写文件）
 ```
 
-需要 Node.js 和 Rust 工具链。
+需要 Node.js 和 Rust 工具链；Windows 上还要装 Visual Studio 的 C++ 生成工具（Rust 的 MSVC 工具链要用）。Windows 第一次打包时，Tauri 会从 GitHub 下载 WiX 和 NSIS，需要联网。
 
 ## 草稿与自动保存
 
-- 草稿是 `~/Documents/ResearchDrafts` 下的 `.excalidraw` 文件，可以直接在 Finder 里管理，也能用 excalidraw.com 打开。设置环境变量 `RESEARCH_DRAFT_DIR` 可以换目录。
+- 草稿是「文稿」目录下 `ResearchDrafts` 里的 `.excalidraw` 文件（macOS 是 `~/Documents/ResearchDrafts`，Windows 是「文档」文件夹里的 `ResearchDrafts`，被 OneDrive 接管时在 OneDrive 里；侧栏底部显示实际位置），可以直接在 Finder / 资源管理器里管理，也能用 excalidraw.com 打开。设置环境变量 `RESEARCH_DRAFT_DIR` 可以换目录。
 - 停笔 1 秒后自动保存；连续绘制时最多每 5 秒保存一次。切换草稿、窗口失焦、关闭窗口和 ⌘Q 退出前也会保存。
 - 写入是原子的：先写临时文件再改名，写到一半崩溃也不会损坏原文件。
 - 新草稿在画下第一笔时才创建文件。
@@ -37,7 +46,7 @@ npm run dev           # 只在浏览器里调试界面（草稿存在 localStora
 
 ## 触控板手写
 
-把 Mac 触控板当数位板用：整块触控板一一对应整个画布，手指按到哪里就画到哪里。
+把 Mac 触控板当数位板用：整块触控板一一对应整个画布，手指按到哪里就画到哪里。只支持 macOS：Windows 上没有能拿到手指绝对位置的对应接口，点「✍ 手写」只会提示不支持。
 
 - 按 `` ` ``（Esc 下面的键）或点顶栏「✍ 手写」进入；再按 `` ` `` 或 Esc 退出。
 - 进入后收起侧栏、隐藏工具栏，整个画布都是纸；退出时恢复。书写区保持触控板的长宽比，字不会变形。
@@ -65,6 +74,8 @@ npm run dev           # 只在浏览器里调试界面（草稿存在 localStora
 | ` | 进入 / 退出触控板手写 |
 | ⌘, | 手写设置 |
 
+Windows 上把 ⌘ 换成 Ctrl（⌘⌫ 即 Ctrl+Backspace），界面里显示的快捷键也会跟着平台变。
+
 ## 代码结构
 
 ```
@@ -72,6 +83,7 @@ src/
   App.tsx          界面：Excalidraw、草稿侧栏、保存状态、快捷键
   autosave.ts      自动保存：变更检测、防抖、写入队列
   storage.ts       存储接口（Tauri 文件 / 浏览器 localStorage）
+  platform.ts      按平台显示快捷键（⌘ / Ctrl）和文件管理器名称
   formula/
     mathjax.ts       MathJax 配置（宏包、按需加载的字形），按需动态导入
     formula.ts       LaTeX → SVG 图片，插入 / 更新公式元素
@@ -88,7 +100,7 @@ src/
 src-tauri/src/
   drafts.rs        草稿目录的列出、读取、原子写入（含单元测试）
   trackpad.rs      读取触控板触点（MultitouchSupport）、冻结光标
-  lib.rs           应用入口；替换 ⌘Q 菜单项，退出前先通知前端保存
+  lib.rs           应用入口；macOS 上替换 ⌘Q 菜单项，退出前先通知前端保存
 scripts/
   copy-excalidraw-assets.mjs   把字体复制到 public/fonts，离线可用
 ```
