@@ -1,13 +1,15 @@
-# Research Draft
+# Margin
 
 基于 [Excalidraw](https://github.com/excalidraw/excalidraw)（npm 包 `@excalidraw/excalidraw`）的科研草稿本，用 Tauri 打包成 macOS 桌面应用。
+
+名字取自费马写在书页边上的那句话：「我有一个绝妙的证明，可惜页边太窄写不下。」
 
 ## 运行
 
 ```sh
 npm install
 npm run tauri dev     # 开发模式，打开桌面窗口
-npm run tauri build   # 打包成 .app / .dmg
+npm run tauri build   # 打包成 .app / .dmg，产物在 src-tauri/target/release/bundle/
 npm run dev           # 只在浏览器里调试界面（草稿存在 localStorage，不写文件）
 ```
 
@@ -81,3 +83,7 @@ scripts/
 ```
 
 Rust 单元测试：`cd src-tauri && cargo test`。
+
+## 图标
+
+源文件是 `src-tauri/icons/icon.svg`。修改后导出 1024×1024 的 PNG，再运行 `npm run tauri icon <PNG 路径>` 生成各尺寸（生成的 `android/`、`ios/` 目录用不到，可删）。

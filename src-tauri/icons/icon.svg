@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Margin 应用图标的源文件。改完后重新生成各尺寸：npm run tauri icon <导出的 1024px PNG> -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8E80F8"/>
+      <stop offset="1" stop-color="#4A3FD6"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFEFA"/>
+      <stop offset="1" stop-color="#F4EFE3"/>
+    </linearGradient>
+    <filter id="shadow" x="-25%" y="-25%" width="150%" height="150%">
+      <feDropShadow dx="0" dy="14" stdDeviation="20" flood-color="#1B1650" flood-opacity="0.38"/>
+    </filter>
+    <clipPath id="paper-clip">
+      <rect x="252" y="200" width="520" height="624" rx="34"/>
+    </clipPath>
+  </defs>
+
+  <!-- macOS 图标网格：824×824 的圆角方形，四周各留 100px -->
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+
+  <!-- 一张横格稿纸，略微倾斜 -->
+  <g transform="rotate(-7 512 512)">
+    <rect x="252" y="200" width="520" height="624" rx="34" fill="url(#paper)" filter="url(#shadow)"/>
+    <g clip-path="url(#paper-clip)">
+      <g stroke="#C9D7F3" stroke-width="6">
+        <line x1="252" y1="316" x2="772" y2="316"/>
+        <line x1="252" y1="392" x2="772" y2="392"/>
+        <line x1="252" y1="468" x2="772" y2="468"/>
+        <line x1="252" y1="544" x2="772" y2="544"/>
+        <line x1="252" y1="620" x2="772" y2="620"/>
+        <line x1="252" y1="696" x2="772" y2="696"/>
+        <line x1="252" y1="772" x2="772" y2="772"/>
+      </g>
+      <!-- 页边线 -->
+      <line x1="350" y1="200" x2="350" y2="824" stroke="#EF6461" stroke-width="8"/>
+    </g>
+    <!-- 手写的积分号 -->
+    <path d="M 652 322 C 618 262, 530 280, 532 378 C 534 470, 556 560, 554 642 C 552 748, 470 776, 428 716"
+          fill="none" stroke="#1F1A4A" stroke-width="42" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

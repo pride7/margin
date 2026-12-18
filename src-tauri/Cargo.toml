@@ -1,7 +1,7 @@
 [package]
 name = "research-draft"
 version = "0.1.0"
-description = "基于 Excalidraw 的科研草稿本"
+description = "Margin：基于 Excalidraw 的科研草稿本"
 authors = ["you"]
 edition = "2024"
 
