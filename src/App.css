@@ -295,6 +295,11 @@ body,
   content: var(--rd-formula-hint);
 }
 
+/* 画笔工具下，在 Excalidraw 的提示下面一行补上「按住 D 书写」（HintViewer 是纵向 flex） */
+.rd-app--freedraw .HintViewer::after {
+  content: var(--rd-freedraw-hint);
+}
+
 .rd-formula-button--active {
   background: var(--color-surface-primary-container, #e0dfff);
   color: var(--color-on-primary-container, #030064);

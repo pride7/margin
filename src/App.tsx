@@ -22,6 +22,7 @@ import { useFormula } from "./formula/useFormula";
 import { revealLabel, shortcut } from "./platform";
 import { PenSettingsDialog } from "./trackpad/PenSettingsDialog";
 import { usePenMode } from "./trackpad/usePenMode";
+import { PEN_KEY_LABEL, useKeyPen } from "./useKeyPen";
 import {
   DRAFT_EXTENSION,
   displayName,
@@ -33,6 +34,8 @@ import {
 const SIDEBAR_NAME = "drafts";
 /** 选中公式时替换 Excalidraw 的底部提示，经 CSS 变量传给 App.css */
 const FORMULA_HINT = `双击或按回车编辑公式（${shortcut("E")} 也可以）`;
+/** 画笔工具下显示在 Excalidraw「点击并拖动，完成时松开」下面一行 */
+const FREEDRAW_HINT = `或按住 ${PEN_KEY_LABEL} 移动鼠标书写，松开 ${PEN_KEY_LABEL} 收笔`;
 
 /** 跨草稿保留的界面偏好（不写进草稿文件） */
 interface Prefs {
@@ -112,6 +115,7 @@ export default function App() {
   const getApi = useCallback(() => apiRef.current, []);
   const formula = useFormula(getApi);
   const pen = usePenMode(getApi, setNotice);
+  const keyPen = useKeyPen(getApi);
   const [penSettingsOpen, setPenSettingsOpen] = useState(false);
   const penSettingsOpenRef = useRef(false);
   penSettingsOpenRef.current = penSettingsOpen;
@@ -169,6 +173,7 @@ export default function App() {
       };
       sessionRef.current?.saver.dispose();
       void pen.disable();
+      keyPen.cancel();
       apiRef.current = null;
       formula.dismiss();
       const saver = new Autosaver(name, storage, setStatus, refreshDrafts);
@@ -177,7 +182,7 @@ export default function App() {
       setStatus({ state: "saved", at: null });
       setSession(next);
     },
-    [refreshDrafts, formula.dismiss, pen.disable],
+    [refreshDrafts, formula.dismiss, pen.disable, keyPen.cancel],
   );
 
   const openDraft = useCallback(
@@ -273,7 +278,8 @@ export default function App() {
     const flush = () => void sessionRef.current?.saver.flush();
     const onKeyDown = (event: KeyboardEvent) => {
       if (penSettingsOpenRef.current) return; // 设置面板自己处理 Esc
-      if (pen.handleKeyDown(event) || formula.handleKeyDown(event)) {
+      // 触控板手写时不用按键落笔
+      if ((!pen.enabled && keyPen.handleKeyDown(event)) || pen.handleKeyDown(event) || formula.handleKeyDown(event)) {
         event.preventDefault();
         event.stopPropagation();
         return;
@@ -322,7 +328,7 @@ export default function App() {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       unlisteners.forEach((p) => void p.then((unlisten) => unlisten()));
     };
-  }, [createDraft, openPenSettings, clearCanvas, formula.handleKeyDown, pen.handleKeyDown]);
+  }, [createDraft, openPenSettings, clearCanvas, formula.handleKeyDown, pen.handleKeyDown, pen.enabled, keyPen.handleKeyDown]);
 
   const revealInFileManager = useCallback(async () => {
     const current = sessionRef.current?.name;
@@ -350,10 +356,16 @@ export default function App() {
         "rd-app",
         formula.formulaSelected && "rd-app--formula-selected",
         pen.enabled && "rd-app--pen",
+        keyPen.freedraw && "rd-app--freedraw",
       ]
         .filter(Boolean)
         .join(" ")}
-      style={{ "--rd-formula-hint": JSON.stringify(FORMULA_HINT) } as CSSProperties}
+      style={
+        {
+          "--rd-formula-hint": JSON.stringify(FORMULA_HINT),
+          "--rd-freedraw-hint": JSON.stringify(FREEDRAW_HINT),
+        } as CSSProperties
+      }
       onDropCapture={onDropCapture}
       onDoubleClickCapture={formula.onDoubleClickCapture}
     >
@@ -378,6 +390,7 @@ export default function App() {
             session.saver.handleChange(elements, appState, files);
             formula.handleChange(elements, appState);
             pen.handleChange(appState);
+            keyPen.handleChange(appState);
             savePrefs({
               theme: appState.theme,
               sidebarOpen: appState.openSidebar?.name === SIDEBAR_NAME,
@@ -484,6 +497,7 @@ export default function App() {
         </div>
       )}
       {pen.overlay}
+      {keyPen.overlay}
       {formula.editorElement}
       {penSettingsOpen && (
         <PenSettingsDialog

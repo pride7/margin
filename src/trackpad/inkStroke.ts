@@ -37,7 +37,7 @@ function randomId(): string {
 }
 
 /**
- * 一条触控板笔迹，保留送来的每一个点（Excalidraw 自己的指针处理会按动画帧节流，丢掉一半以上的点）。
+ * 一条笔迹（触控板手写和按住 D 书写共用），保留送来的每一个点（Excalidraw 自己的指针处理会按动画帧节流，丢掉一半以上的点）。
  *
  * 书写过程中只在覆盖层上用 SVG 画预览（形状与 Excalidraw 渲染一致），不碰场景：
  * 不触发整个画布重绘和 onChange，延迟更低。收笔时才把元素加入场景，整笔是一个撤销步骤。
@@ -128,6 +128,13 @@ export class InkStroke {
     });
     // 等 Excalidraw 把正式的笔画画出来再移除预览，避免闪一下
     requestAnimationFrame(() => requestAnimationFrame(() => this.path.remove()));
+  }
+
+  /** 放弃这一笔：不加入场景，只移除预览 */
+  cancel() {
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    this.path.remove();
   }
 
   private build(final: boolean): ExcalidrawFreeDrawElement {
