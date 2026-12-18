@@ -151,3 +151,146 @@ body,
   font-size: 1.1rem;
   cursor: pointer;
 }
+
+/* 顶栏「∑ 公式」按钮，外观与 Excalidraw 的「素材库」按钮一致 */
+.rd-formula-button {
+  height: var(--lg-button-size, 2.25rem);
+  padding: 0 0.75rem;
+  border: none;
+  border-radius: var(--border-radius-lg, 8px);
+  background: var(--island-bg-color, #fff);
+  box-shadow: var(--shadow-island, 0 0 0 1px rgb(0 0 0 / 0.08));
+  color: var(--text-primary-color, inherit);
+  font: inherit;
+  font-size: 0.75rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.rd-formula-button:hover {
+  background: var(--button-hover-bg, #f1f0ff);
+}
+
+/* 公式框 */
+.rd-formula-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding-top: 18vh;
+  background: rgb(0 0 0 / 0.08);
+}
+
+.rd-formula {
+  width: min(34rem, 92vw);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1rem;
+  border-radius: 12px;
+  font: 0.85rem/1.4 system-ui, sans-serif;
+  box-shadow: 0 8px 32px rgb(0 0 0 / 0.18);
+  --rd-bg: #fff;
+  --rd-fg: #1b1b1f;
+  --rd-muted: #868e96;
+  --rd-border: #dee2e6;
+  --rd-accent: #6965db;
+  background: var(--rd-bg);
+  color: var(--rd-fg);
+}
+
+.rd-formula--dark {
+  --rd-bg: #232329;
+  --rd-fg: #e3e3e8;
+  --rd-muted: #8b8b95;
+  --rd-border: #3d3d45;
+  --rd-accent: #a8a5ff;
+}
+
+.rd-formula__title {
+  font-weight: 600;
+}
+
+.rd-formula__input {
+  resize: vertical;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--rd-border);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: 0.9rem/1.5 ui-monospace, "SF Mono", Menlo, monospace;
+  outline: none;
+}
+
+.rd-formula__input:focus {
+  border-color: var(--rd-accent);
+}
+
+.rd-formula__preview {
+  min-height: 4rem;
+  max-height: 40vh;
+  overflow: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--rd-fg) 4%, transparent);
+}
+
+.rd-formula__preview img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* 与 Excalidraw 暗色模式对画布的处理一致：公式图片反色显示 */
+.rd-formula--dark .rd-formula__preview img {
+  filter: invert(93%) hue-rotate(180deg);
+}
+
+.rd-formula__hint {
+  color: var(--rd-muted);
+  font-size: 0.75rem;
+}
+
+.rd-formula__error {
+  color: #e03131;
+  font-size: 0.8rem;
+}
+
+.rd-formula__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.rd-formula__submit {
+  padding: 0.35rem 1rem;
+  border: none;
+  border-radius: 8px;
+  background: var(--rd-accent);
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.rd-formula--dark .rd-formula__submit {
+  color: #1b1b1f;
+}
+
+.rd-formula__submit:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* 选中公式时，把 Excalidraw「双击或回车裁剪图片」的提示换成编辑公式的提示 */
+.rd-app--formula-selected .HintViewer > span {
+  display: none;
+}
+
+.rd-app--formula-selected .HintViewer::after {
+  content: "双击或按回车编辑公式（⌘E 也可以）";
+}

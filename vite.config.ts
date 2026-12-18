@@ -8,6 +8,12 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig(() => ({
   plugins: [react()],
 
+  // MathJax 的动态字形文件用相对路径 import 字体主文件。预打包会让两者变成两份副本，
+  // 字形数据注册不到我们用的那份上，所以开发模式下不预打包 MathJax（生产构建不受影响）。
+  optimizeDeps: {
+    exclude: ["@mathjax/src", "@mathjax/mathjax-newcm-font", "@mathjax/mathjax-mhchem-font-extension"],
+  },
+
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
   // 1. prevent Vite from obscuring rust errors

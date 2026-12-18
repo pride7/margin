@@ -1,6 +1,7 @@
 import { Excalidraw, MainMenu, Sidebar } from "@excalidraw/excalidraw";
 import type {
   AppState,
+  ExcalidrawImperativeAPI,
   ExcalidrawInitialDataState,
 } from "@excalidraw/excalidraw/types";
 import { invoke, isTauri } from "@tauri-apps/api/core";
@@ -10,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import "@excalidraw/excalidraw/index.css";
 import "./App.css";
 import { Autosaver, type SaveStatus } from "./autosave";
+import { useFormula } from "./formula/useFormula";
 import {
   DRAFT_EXTENSION,
   displayName,
@@ -93,6 +95,8 @@ export default function App() {
 
   const prefsRef = useRef<Prefs>(loadPrefs());
   const sessionRef = useRef<Session | null>(null);
+  const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
+  const formula = useFormula(useCallback(() => apiRef.current, []));
   const draftsRef = useRef<DraftMeta[]>([]);
   const nextSessionId = useRef(0);
   draftsRef.current = drafts;
@@ -135,13 +139,15 @@ export default function App() {
         scrollToContent: !!data,
       };
       sessionRef.current?.saver.dispose();
+      apiRef.current = null;
+      formula.dismiss();
       const saver = new Autosaver(name, storage, setStatus, refreshDrafts);
       const next = { id: ++nextSessionId.current, name, initialData, saver };
       sessionRef.current = next;
       setStatus({ state: "saved", at: null });
       setSession(next);
     },
-    [refreshDrafts],
+    [refreshDrafts, formula.dismiss],
   );
 
   const openDraft = useCallback(
@@ -212,6 +218,11 @@ export default function App() {
   useEffect(() => {
     const flush = () => void sessionRef.current?.saver.flush();
     const onKeyDown = (event: KeyboardEvent) => {
+      if (formula.handleKeyDown(event)) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
       const key = event.key.toLowerCase();
       if (key !== "s" && key !== "n") return;
@@ -252,7 +263,7 @@ export default function App() {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       unlisteners.forEach((p) => void p.then((unlisten) => unlisten()));
     };
-  }, [createDraft]);
+  }, [createDraft, formula.handleKeyDown]);
 
   const revealInFinder = useCallback(async () => {
     const current = sessionRef.current?.name;
@@ -275,7 +286,11 @@ export default function App() {
   };
 
   return (
-    <div className="rd-app" onDropCapture={onDropCapture}>
+    <div
+      className={`rd-app${formula.formulaSelected ? " rd-app--formula-selected" : ""}`}
+      onDropCapture={onDropCapture}
+      onDoubleClickCapture={formula.onDoubleClickCapture}
+    >
       {notice && (
         <div className="rd-notice" role="alert">
           <span>{notice}</span>
@@ -288,9 +303,14 @@ export default function App() {
         <Excalidraw
           key={session.id}
           initialData={session.initialData}
-          excalidrawAPI={(api) => session.saver.attach(api)}
+          excalidrawAPI={(api) => {
+            apiRef.current = api;
+            session.saver.attach(api);
+          }}
+          onPointerUpdate={formula.onPointerUpdate}
           onChange={(elements, appState, files) => {
             session.saver.handleChange(elements, appState, files);
+            formula.handleChange(elements, appState);
             savePrefs({
               theme: appState.theme,
               sidebarOpen: appState.openSidebar?.name === SIDEBAR_NAME,
@@ -304,6 +324,9 @@ export default function App() {
           renderTopRightUI={() => (
             <div className="rd-topright">
               <StatusBadge status={status} onRetry={() => void session.saver.flush()} />
+              <button className="rd-formula-button" onClick={formula.open} title="插入公式 (⌘E)">
+                ∑ 公式
+              </button>
               <Sidebar.Trigger name={SIDEBAR_NAME} title="草稿列表">
                 草稿
               </Sidebar.Trigger>
@@ -313,6 +336,9 @@ export default function App() {
           <MainMenu>
             <MainMenu.Item onSelect={() => void createDraft()} shortcut="⌘N">
               新建草稿
+            </MainMenu.Item>
+            <MainMenu.Item onSelect={formula.open} shortcut="⌘E">
+              插入公式
             </MainMenu.Item>
             <MainMenu.Item onSelect={() => void session.saver.flush()} shortcut="⌘S">
               立即保存
@@ -370,6 +396,7 @@ export default function App() {
           </Sidebar>
         </Excalidraw>
       )}
+      {formula.editorElement}
     </div>
   );
 }

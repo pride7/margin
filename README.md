@@ -21,10 +21,19 @@ npm run dev           # 只在浏览器里调试界面（草稿存在 localStora
 - 新草稿在画下第一笔时才创建文件。
 - 把 `.excalidraw` 文件拖进窗口，会导入为一份新草稿，不会覆盖当前草稿。
 
+## 公式
+
+- ⌘E（或顶栏「∑ 公式」）打开公式框，输入 LaTeX，下方实时预览。Enter 插入，Shift+Enter 换行，Esc 取消。
+- 公式插入到鼠标所在位置；鼠标不在画布上时插入到视口中心。字号和颜色跟随当前的文字字号和描边颜色。
+- 选中公式后按 Enter、⌘E 或双击，可以再次编辑。手动缩放过的公式，编辑后保持缩放后的大小。
+- 公式用 MathJax 渲染成 SVG，以图片元素存在草稿里；LaTeX 源码存在元素的 `customData.latex` 中。
+- 支持 AMS、mathtools、physics、mhchem（`\ce{}`）、braket、cancel 等常用宏包。
+
 | 快捷键 | 作用 |
 |---|---|
 | ⌘S | 立即保存 |
 | ⌘N | 新建草稿 |
+| ⌘E | 插入 / 编辑公式 |
 
 ## 代码结构
 
@@ -33,6 +42,11 @@ src/
   App.tsx          界面：Excalidraw、草稿侧栏、保存状态、快捷键
   autosave.ts      自动保存：变更检测、防抖、写入队列
   storage.ts       存储接口（Tauri 文件 / 浏览器 localStorage）
+  formula/
+    mathjax.ts       MathJax 配置（宏包、按需加载的字形），按需动态导入
+    formula.ts       LaTeX → SVG 图片，插入 / 更新公式元素
+    FormulaEditor.tsx  公式框（输入、预览、错误提示）
+    useFormula.tsx   快捷键、双击编辑、插入位置
 src-tauri/src/
   drafts.rs        草稿目录的列出、读取、原子写入（含单元测试）
   lib.rs           应用入口；替换 ⌘Q 菜单项，退出前先通知前端保存
