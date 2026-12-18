@@ -16,7 +16,7 @@ export interface DraftStorage {
   list(): Promise<DraftMeta[]>;
   read(name: string): Promise<string>;
   write(name: string, content: string): Promise<void>;
-  /** 在 Finder 中显示某个草稿；不给 name 时显示草稿目录 */
+  /** 在系统文件管理器（Finder / 资源管理器）中显示某个草稿；不给 name 时显示草稿目录 */
   reveal(name?: string): Promise<void>;
 }
 

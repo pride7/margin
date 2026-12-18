@@ -13,12 +13,13 @@ import type {
 import { invoke, isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import "@excalidraw/excalidraw/index.css";
 import "./App.css";
 import { Autosaver, type SaveStatus } from "./autosave";
 import { isWritable } from "./dom";
 import { useFormula } from "./formula/useFormula";
+import { revealLabel, shortcut } from "./platform";
 import { PenSettingsDialog } from "./trackpad/PenSettingsDialog";
 import { usePenMode } from "./trackpad/usePenMode";
 import {
@@ -30,6 +31,8 @@ import {
 } from "./storage";
 
 const SIDEBAR_NAME = "drafts";
+/** 选中公式时替换 Excalidraw 的底部提示，经 CSS 变量传给 App.css */
+const FORMULA_HINT = `双击或按回车编辑公式（${shortcut("E")} 也可以）`;
 
 /** 跨草稿保留的界面偏好（不写进草稿文件） */
 interface Prefs {
@@ -262,7 +265,7 @@ export default function App() {
       appState: { selectedElementIds: {} },
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     });
-    setToast("已清空画布 · ⌘Z 撤销");
+    setToast(`已清空画布 · ${shortcut("Z")} 撤销`);
   }, []);
 
   // 快捷键、失焦、关窗、退出时保存
@@ -321,13 +324,13 @@ export default function App() {
     };
   }, [createDraft, openPenSettings, clearCanvas, formula.handleKeyDown, pen.handleKeyDown]);
 
-  const revealInFinder = useCallback(async () => {
+  const revealInFileManager = useCallback(async () => {
     const current = sessionRef.current?.name;
     const exists = draftsRef.current.some((d) => d.name === current);
     try {
       await storage.reveal(exists ? current : undefined);
     } catch (error) {
-      setNotice(`无法打开 Finder：${error}`);
+      setNotice(`无法${revealLabel}：${error}`);
     }
   }, []);
 
@@ -350,6 +353,7 @@ export default function App() {
       ]
         .filter(Boolean)
         .join(" ")}
+      style={{ "--rd-formula-hint": JSON.stringify(FORMULA_HINT) } as CSSProperties}
       onDropCapture={onDropCapture}
       onDoubleClickCapture={formula.onDoubleClickCapture}
     >
@@ -394,7 +398,7 @@ export default function App() {
               >
                 ✍ 手写
               </button>
-              <button className="rd-formula-button" onClick={formula.open} title="插入公式 (⌘E)">
+              <button className="rd-formula-button" onClick={formula.open} title={`插入公式 (${shortcut("E")})`}>
                 ∑ 公式
               </button>
               <Sidebar.Trigger name={SIDEBAR_NAME} title="草稿列表">
@@ -404,27 +408,27 @@ export default function App() {
           )}
         >
           <MainMenu>
-            <MainMenu.Item onSelect={() => void createDraft()} shortcut="⌘N">
+            <MainMenu.Item onSelect={() => void createDraft()} shortcut={shortcut("N")}>
               新建草稿
             </MainMenu.Item>
             <MainMenu.Item onSelect={pen.toggle} shortcut="`">
               触控板手写
             </MainMenu.Item>
-            <MainMenu.Item onSelect={() => void openPenSettings()} shortcut="⌘,">
+            <MainMenu.Item onSelect={() => void openPenSettings()} shortcut={shortcut(",")}>
               手写设置…
             </MainMenu.Item>
-            <MainMenu.Item onSelect={formula.open} shortcut="⌘E">
+            <MainMenu.Item onSelect={formula.open} shortcut={shortcut("E")}>
               插入公式
             </MainMenu.Item>
-            <MainMenu.Item onSelect={() => void session.saver.flush()} shortcut="⌘S">
+            <MainMenu.Item onSelect={() => void session.saver.flush()} shortcut={shortcut("S")}>
               立即保存
             </MainMenu.Item>
-            <MainMenu.Item onSelect={() => void revealInFinder()}>在 Finder 中显示</MainMenu.Item>
+            <MainMenu.Item onSelect={() => void revealInFileManager()}>{revealLabel}</MainMenu.Item>
             <MainMenu.Separator />
             <MainMenu.DefaultItems.SaveAsImage />
             <MainMenu.DefaultItems.SearchMenu />
             <MainMenu.DefaultItems.Help />
-            <MainMenu.Item onSelect={clearCanvas} shortcut="⌘⌫">
+            <MainMenu.Item onSelect={clearCanvas} shortcut={shortcut("Backspace")}>
               清空画布
             </MainMenu.Item>
             <MainMenu.Separator />
@@ -442,7 +446,7 @@ export default function App() {
             <Sidebar.Header>
               <div className="rd-sidebar-header">
                 <span>草稿</span>
-                <button className="rd-new" onClick={() => void createDraft()} title="新建草稿 (⌘N)">
+                <button className="rd-new" onClick={() => void createDraft()} title={`新建草稿 (${shortcut("N")})`}>
                   + 新建
                 </button>
               </div>
@@ -468,7 +472,7 @@ export default function App() {
                 </li>
               ))}
             </ul>
-            <button className="rd-location" onClick={() => void revealInFinder()} title="在 Finder 中显示">
+            <button className="rd-location" onClick={() => void revealInFileManager()} title={revealLabel}>
               {location}
             </button>
           </Sidebar>

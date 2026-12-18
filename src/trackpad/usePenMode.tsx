@@ -2,6 +2,7 @@ import { CaptureUpdateAction, viewportCoordsToSceneCoords } from "@excalidraw/ex
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { isWritable } from "../dom";
+import { shortcut } from "../platform";
 import { trackpadSource, type TouchFrame } from "./bridge";
 import { InkStroke } from "./inkStroke";
 import { OneEuroFilter2D } from "./oneEuro";
@@ -269,7 +270,7 @@ export function usePenMode(
       <svg className="rd-pen-ink" ref={inkLayerRef} />
       <div className="rd-pen-dot" ref={dotRef} />
       <div className="rd-pen-badge">
-        手写 · 单指书写，双指移动 / 缩放画布 · <kbd>⌘,</kbd> 设置 · <kbd>`</kbd> 或 <kbd>Esc</kbd> 退出
+        手写 · 单指书写，双指移动 / 缩放画布 · <kbd>{shortcut(",")}</kbd> 设置 · <kbd>`</kbd> 或 <kbd>Esc</kbd> 退出
       </div>
     </div>
   );

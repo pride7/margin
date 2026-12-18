@@ -292,7 +292,7 @@ body,
 }
 
 .rd-app--formula-selected .HintViewer::after {
-  content: "双击或按回车编辑公式（⌘E 也可以）";
+  content: var(--rd-formula-hint);
 }
 
 .rd-formula-button--active {

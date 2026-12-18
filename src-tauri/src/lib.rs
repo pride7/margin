@@ -2,13 +2,15 @@ mod drafts;
 mod trackpad;
 
 use std::path::PathBuf;
-use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 
 /// 前端收到这个事件后把未保存的改动写盘，然后调用 `quit_app`。
+/// 只有 macOS 的 Cmd+Q 菜单项走这条路；其他平台关窗由前端的 onCloseRequested 保存。
+#[cfg(target_os = "macos")]
 const FLUSH_BEFORE_QUIT: &str = "flush-before-quit";
 /// 前端没在这个时间内响应（比如页面卡死）就直接退出，免得应用关不掉。
-const QUIT_TIMEOUT: Duration = Duration::from_secs(3);
+#[cfg(target_os = "macos")]
+const QUIT_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
 
 fn drafts_dir(app: &AppHandle) -> PathBuf {
     if let Some(dir) = std::env::var_os("RESEARCH_DRAFT_DIR") {
@@ -21,7 +23,10 @@ fn drafts_dir(app: &AppHandle) -> PathBuf {
         .join("ResearchDrafts")
 }
 
+#[cfg(target_os = "macos")]
 fn request_quit(app: &AppHandle) {
+    use tauri::Emitter;
+
     if app.emit(FLUSH_BEFORE_QUIT, ()).is_err() {
         app.exit(0);
         return;
