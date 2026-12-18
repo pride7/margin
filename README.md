@@ -4,12 +4,23 @@
 
 名字取自费马写在书页边上的那句话：「我有一个绝妙的证明，可惜页边太窄写不下。」
 
+## 安装
+
+从 [Releases](https://github.com/pride7/margin/releases) 下载 `Margin_<版本>_aarch64.dmg`（Apple Silicon 的 Mac），打开后把 Margin 拖到「应用程序」。
+
+应用没有经过苹果公证，第一次打开会被系统拦下：到「系统设置 → 隐私与安全性」底部点「仍要打开」。如果提示「已损坏」，在终端运行：
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Margin.app
+```
+
 ## 运行
 
 ```sh
 npm install
 npm run tauri dev     # 开发模式，打开桌面窗口
-npm run tauri build   # 打包成 .app / .dmg，产物在 src-tauri/target/release/bundle/
+npm run tauri build -- --bundles app   # 打包成 .app，产物在 src-tauri/target/release/bundle/macos/
+scripts/build-dmg.sh                   # 打包并制作 dmg 安装包，产物在 src-tauri/target/release/bundle/dmg/
 npm run dev           # 只在浏览器里调试界面（草稿存在 localStorage，不写文件）
 ```
 
