@@ -12,6 +12,8 @@ import "@excalidraw/excalidraw/index.css";
 import "./App.css";
 import { Autosaver, type SaveStatus } from "./autosave";
 import { useFormula } from "./formula/useFormula";
+import { PenSettingsDialog } from "./trackpad/PenSettingsDialog";
+import { usePenMode } from "./trackpad/usePenMode";
 import {
   DRAFT_EXTENSION,
   displayName,
@@ -96,7 +98,23 @@ export default function App() {
   const prefsRef = useRef<Prefs>(loadPrefs());
   const sessionRef = useRef<Session | null>(null);
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
-  const formula = useFormula(useCallback(() => apiRef.current, []));
+  const getApi = useCallback(() => apiRef.current, []);
+  const formula = useFormula(getApi);
+  const pen = usePenMode(getApi, setNotice);
+  const [penSettingsOpen, setPenSettingsOpen] = useState(false);
+  const penSettingsOpenRef = useRef(false);
+  penSettingsOpenRef.current = penSettingsOpen;
+
+  /** 打开手写设置前先退出手写模式：光标冻结时没法拖动滑块 */
+  const openPenSettings = useCallback(async () => {
+    await pen.disable();
+    setPenSettingsOpen(true);
+  }, [pen.disable]);
+
+  const closePenSettings = useCallback(() => {
+    setPenSettingsOpen(false);
+    document.querySelector<HTMLElement>(".excalidraw-container")?.focus();
+  }, []);
   const draftsRef = useRef<DraftMeta[]>([]);
   const nextSessionId = useRef(0);
   draftsRef.current = drafts;
@@ -139,6 +157,7 @@ export default function App() {
         scrollToContent: !!data,
       };
       sessionRef.current?.saver.dispose();
+      void pen.disable();
       apiRef.current = null;
       formula.dismiss();
       const saver = new Autosaver(name, storage, setStatus, refreshDrafts);
@@ -147,7 +166,7 @@ export default function App() {
       setStatus({ state: "saved", at: null });
       setSession(next);
     },
-    [refreshDrafts, formula.dismiss],
+    [refreshDrafts, formula.dismiss, pen.disable],
   );
 
   const openDraft = useCallback(
@@ -218,17 +237,19 @@ export default function App() {
   useEffect(() => {
     const flush = () => void sessionRef.current?.saver.flush();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (formula.handleKeyDown(event)) {
+      if (penSettingsOpenRef.current) return; // 设置面板自己处理 Esc
+      if (pen.handleKeyDown(event) || formula.handleKeyDown(event)) {
         event.preventDefault();
         event.stopPropagation();
         return;
       }
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
       const key = event.key.toLowerCase();
-      if (key !== "s" && key !== "n") return;
+      if (key !== "s" && key !== "n" && key !== ",") return;
       event.preventDefault();
       event.stopPropagation();
       if (key === "s") flush();
+      else if (key === ",") void openPenSettings();
       else void createDraft();
     };
     const onVisibilityChange = () => {
@@ -263,7 +284,7 @@ export default function App() {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       unlisteners.forEach((p) => void p.then((unlisten) => unlisten()));
     };
-  }, [createDraft, formula.handleKeyDown]);
+  }, [createDraft, openPenSettings, formula.handleKeyDown, pen.handleKeyDown]);
 
   const revealInFinder = useCallback(async () => {
     const current = sessionRef.current?.name;
@@ -287,7 +308,13 @@ export default function App() {
 
   return (
     <div
-      className={`rd-app${formula.formulaSelected ? " rd-app--formula-selected" : ""}`}
+      className={[
+        "rd-app",
+        formula.formulaSelected && "rd-app--formula-selected",
+        pen.enabled && "rd-app--pen",
+      ]
+        .filter(Boolean)
+        .join(" ")}
       onDropCapture={onDropCapture}
       onDoubleClickCapture={formula.onDoubleClickCapture}
     >
@@ -311,6 +338,7 @@ export default function App() {
           onChange={(elements, appState, files) => {
             session.saver.handleChange(elements, appState, files);
             formula.handleChange(elements, appState);
+            pen.handleChange(appState);
             savePrefs({
               theme: appState.theme,
               sidebarOpen: appState.openSidebar?.name === SIDEBAR_NAME,
@@ -324,6 +352,13 @@ export default function App() {
           renderTopRightUI={() => (
             <div className="rd-topright">
               <StatusBadge status={status} onRetry={() => void session.saver.flush()} />
+              <button
+                className={`rd-formula-button${pen.enabled ? " rd-formula-button--active" : ""}`}
+                onClick={pen.toggle}
+                title="触控板手写 (`)"
+              >
+                ✍ 手写
+              </button>
               <button className="rd-formula-button" onClick={formula.open} title="插入公式 (⌘E)">
                 ∑ 公式
               </button>
@@ -336,6 +371,12 @@ export default function App() {
           <MainMenu>
             <MainMenu.Item onSelect={() => void createDraft()} shortcut="⌘N">
               新建草稿
+            </MainMenu.Item>
+            <MainMenu.Item onSelect={pen.toggle} shortcut="`">
+              触控板手写
+            </MainMenu.Item>
+            <MainMenu.Item onSelect={() => void openPenSettings()} shortcut="⌘,">
+              手写设置…
             </MainMenu.Item>
             <MainMenu.Item onSelect={formula.open} shortcut="⌘E">
               插入公式
@@ -396,7 +437,14 @@ export default function App() {
           </Sidebar>
         </Excalidraw>
       )}
+      {pen.overlay}
       {formula.editorElement}
+      {penSettingsOpen && (
+        <PenSettingsDialog
+          theme={apiRef.current?.getAppState().theme ?? "light"}
+          onClose={closePenSettings}
+        />
+      )}
     </div>
   );
 }

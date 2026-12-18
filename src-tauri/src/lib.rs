@@ -1,8 +1,9 @@
 mod drafts;
+mod trackpad;
 
 use std::path::PathBuf;
 use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 
 /// 前端收到这个事件后把未保存的改动写盘，然后调用 `quit_app`。
 const FLUSH_BEFORE_QUIT: &str = "flush-before-quit";
@@ -78,8 +79,22 @@ pub fn run() {
             drafts::read_draft,
             drafts::write_draft,
             drafts::draft_path,
+            trackpad::trackpad_start,
+            trackpad::trackpad_stop,
+            trackpad::lock_cursor,
             quit_app,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        // 手写模式会冻结系统光标；窗口失焦时无论前端状态如何都先解冻，避免光标卡死
+        .on_window_event(|_window, event| {
+            if let WindowEvent::Focused(false) = event {
+                trackpad::release();
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|_app, event| {
+            if let RunEvent::Exit = event {
+                trackpad::release();
+            }
+        });
 }
